@@ -14,13 +14,14 @@
 ! limitations under the License.
 
   subroutine fillij (count)
-      use molkst_C, only: numat, natoms, cutofp, id, n2elec, l1u, l2u, l3u, keywrd, mpack, &
+      use molkst_C, only: numat, natoms, cutofp, id, n2elec, l1u, l2u, l3u, keywrd, mpack, l_ewald, &
         ispd, line
       use common_arrays_C, only : tvec, coord
       use chanel_C, only: iw
       use MOZYME_C, only : cutofs, direct, semidr, &
         nijbo, lijbo, iijj, iij, ij_dim, ijall, numij, morb, iorbs
       use overlaps_C, only : cutof1, cutof2
+      use ewald_C, only : ew_rsr2
 !
       implicit none
       !
@@ -43,7 +44,9 @@
       double precision, allocatable :: rbuf(:)
       save :: ix
       logical :: first
-      double precision, dimension (3) :: xj
+      double precision, dimension (3) :: xj, df
+      double precision :: hinv(3,3), det, spacing
+      logical :: wrap
       double precision, external :: reada
 !
       if (.not. allocated(nijbo)) then
@@ -100,10 +103,10 @@
       !
 
       cutof1 = 10.d0 ** 2
-      if (cutofp < 100.d0) cutof1 = cutofp ** 2 + 1.d-4
+      if (cutofp < 100.d0 .and. .not. l_ewald) cutof1 = cutofp ** 2 + 1.d-4
       if (numat < 30)      cutof1 = 1.d6 + 10
       cutof2 = 9.9d0 ** 2
-      if (cutofp < 100.d0) cutof2 = cutofp ** 2
+      if (cutofp < 100.d0 .and. .not. l_ewald) cutof2 = cutofp ** 2
       if (numat < 30)      cutof2 = 1.d6
       line = trim(keywrd)
       if (index(line," GEO_DAT") /= 0) then
@@ -139,7 +142,18 @@
              & " RESET TO", Sqrt (cutof1)
       end if
       !#aab
-      if ((Index (keywrd, " NODIRECT") /= 0) .or. (id /= 0) ) then
+      !
+      !  With EWALD, the short-range NDDO terms of a pair are summed over the images
+      !  within ew_rsr2 (CUTOF2, but at most 9.9 Angstroms when CUTOF2 is unlimited).
+      !  Pairs beyond CUTOF2 are pure point charges, which the Ewald sum handles, so
+      !  no integrals are stored for them (semidr).
+      !
+      ew_rsr2 = cutof2
+      if (ew_rsr2 > 1.d5) ew_rsr2 = 9.9d0**2
+      if (id /= 0 .and. l_ewald) then
+        direct = .false.
+        semidr = .true.
+      else if ((Index (keywrd, " NODIRECT") /= 0) .or. (id /= 0) ) then
         direct = .false.
         semidr = .false.
       else if (Index (keywrd, " SEMIDIRECT") /= 0) then
@@ -153,6 +167,30 @@
       !
       rmin = 100.d0
       !
+      !  EWALD: if every distance between opposite faces of the cell is more than twice
+      !  CUTOF1, the nearest image of any pair closer than CUTOF1 is found by wrapping the
+      !  fractional separation into [-1/2, 1/2), so the image search is not needed.
+      !
+      wrap = .false.
+      if (id == 3 .and. l_ewald) then
+        hinv(1,1) = tvec(2,2)*tvec(3,3) - tvec(2,3)*tvec(3,2)
+        hinv(1,2) = tvec(1,3)*tvec(3,2) - tvec(1,2)*tvec(3,3)
+        hinv(1,3) = tvec(1,2)*tvec(2,3) - tvec(1,3)*tvec(2,2)
+        hinv(2,1) = tvec(2,3)*tvec(3,1) - tvec(2,1)*tvec(3,3)
+        hinv(2,2) = tvec(1,1)*tvec(3,3) - tvec(1,3)*tvec(3,1)
+        hinv(2,3) = tvec(1,3)*tvec(2,1) - tvec(1,1)*tvec(2,3)
+        hinv(3,1) = tvec(2,1)*tvec(3,2) - tvec(2,2)*tvec(3,1)
+        hinv(3,2) = tvec(1,2)*tvec(3,1) - tvec(1,1)*tvec(3,2)
+        hinv(3,3) = tvec(1,1)*tvec(2,2) - tvec(1,2)*tvec(2,1)
+        det = tvec(1,1)*hinv(1,1) + tvec(1,2)*hinv(2,1) + tvec(1,3)*hinv(3,1)
+        hinv = hinv/det
+        wrap = .true.
+        do lp = 1, 3
+          spacing = 1.d0/sqrt(hinv(lp,1)**2 + hinv(lp,2)**2 + hinv(lp,3)**2)
+          if (spacing**2 < 4.d0*cutof1) wrap = .false.
+        end do
+      end if
+      !
       !     Identify atom pairs involved in calculation.  This is done based
       !     on interatomic distance.
       !
@@ -160,7 +198,7 @@
       if (id /= 0) allocate (boff(numat), rbuf(Max(pair_cap, numat)))
       blk_end = 0
       do iloop = 1, numat
-          if (id /= 0 .and. iloop > blk_end) then
+          if (id /= 0 .and. .not. wrap .and. iloop > blk_end) then
             nb = 0
             row = iloop
             do while (row <= numat)
@@ -211,6 +249,18 @@
               if (id == 0) then
                 r = (x1-coord(1, j)) ** 2 + (x2-coord(2, j)) ** 2 &
                      & + (x3-coord(3, j)) ** 2
+              else if (wrap) then
+                xj(1) = coord(1, j) - x1
+                xj(2) = coord(2, j) - x2
+                xj(3) = coord(3, j) - x3
+                do lp = 1, 3
+                  df(lp) = hinv(lp,1)*xj(1) + hinv(lp,2)*xj(2) + hinv(lp,3)*xj(3)
+                  df(lp) = df(lp) - anint(df(lp))
+                end do
+                do lp = 1, 3
+                  xj(lp) = tvec(lp,1)*df(1) + tvec(lp,2)*df(2) + tvec(lp,3)*df(3)
+                end do
+                r = xj(1)**2 + xj(2)**2 + xj(3)**2
               else
                 r = rbuf(boff(iloop)+jloop)
               end if

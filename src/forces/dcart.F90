@@ -61,14 +61,14 @@
 !   L o c a l   V a r i a b l e s
 !-----------------------------------------------
       integer :: icalcn, icuc, numtot, i, j, ii, iii, im1, if, il, jj, &
-        jjj, jf, jl, kkkk, ik, jk, kl, l, ij, k, loop, i2, j2, Si, O, H
+        jjj, jf, jl, kkkk, kmin, ik, jk, kl, l, ij, k, loop, i2, j2, Si, O, H
       double precision, dimension(3,numat) :: work2
       double precision, dimension(171) :: pdi, padi, pbdi
       double precision, dimension(3,2) :: cdi
       double precision, dimension(numat) :: q
       integer :: ndi(2), ione
       double precision :: chnge, chnge2, const, aa, ee, deriv, del, &
-        sum, sumx, sumy, sumz, half, rij, der, dstat(3) = 0.d0, qq, e_ewald, &
+        sum, sumx, sumy, sumz, half, rij, rmin, der, dstat(3) = 0.d0, qq, e_ewald, &
         dedh(3,3)
       double precision, allocatable :: g_ewald(:,:)
       double precision, external :: derp, Si_O_H_bond_correction
@@ -156,7 +156,7 @@
 !$omp parallel default(shared) &
 !$omp   private(i, j, ii, iii, im1, if, il, jj, jjj, jf, jl, kkkk) &
 !$omp   private(ik, jk, kl, l, ij, k, j2, pdi, padi, pbdi, cdi, ndi) &
-!$omp   private(aa, ee, deriv, half, rij, der, dstat, point, ith, it, qq) &
+!$omp   private(aa, ee, deriv, half, rij, der, dstat, point, ith, it, qq, kmin, rmin) &
 !$omp   private(dxyz_t)
       ith = 1
 !$    ith = omp_get_thread_num() + 1
@@ -287,6 +287,32 @@
             end do
           end if
           if (l_ewald .and. point) cycle  ! EWALD: no short-range term beyond CUTOF2
+!
+!   In solids, find the image of atom jj nearest atom ii: as in SOLROT, only
+!   that image contributes exchange integrals, and none for ii == jj.  Ties
+!   are broken exactly as in SOLROT (first image in loop order).
+!   (MOZYME does not use this yet; see DHC.)
+!
+          kmin = 0
+          if (id /= 0 .and. ii /= jj .and. .not. mozyme) then
+            rmin = huge(1.d0)
+            kkkk = 0
+            do ik = -l1u, l1u
+              do jk = -l2u, l2u
+                do kl = -l3u, l3u
+                  kkkk = kkkk + 1
+                  cdi(:,1) = coord(:,jj) + tvec(:,1)*ik + tvec(:,2)*jk + tvec(:,3)*kl
+                  rij = (cdi(1, 1)-cdi(1, 2)) ** 2 &
+                       & + (cdi(2, 1)-cdi(2, 2)) ** 2 &
+                       & + (cdi(3, 1)-cdi(3, 2)) ** 2
+                  if (rij < rmin - 1.d-8) then
+                    rmin = rij
+                    kmin = kkkk
+                  end if
+                end do
+              end do
+            end do
+          end if
           kkkk = 0
           qq = q(ii)*q(jj)   ! point-charge model of the pair, subtracted with EWALD
           do ik = -l1u, l1u
@@ -332,19 +358,19 @@
                    cdi(1,1) = cdi(1,1) + chnge2
                    cdi(2,1) = cdi(2,1) + chnge2
                    cdi(3,1) = cdi(3,1) + chnge2
-                   call dhc (pdi, padi, pbdi, cdi, ndi, jf, jl, if, il, aa, 1)
+                   call dhc (pdi, padi, pbdi, cdi, ndi, jf, jl, if, il, aa, 1, kkkk == kmin)
                    if (l_ewald) aa = aa - qq*ev*a0/sqrt((cdi(1,1) - cdi(1,2))**2 + &
                      (cdi(2,1) - cdi(2,2))**2 + (cdi(3,1) - cdi(3,2))**2)
                   end if
                   do k = 1, 3
                     if (force) then
                       cdi(k,2) = cdi(k,2) - chnge2
-                      call dhc (pdi, padi, pbdi, cdi, ndi, jf, jl, if, il, aa, 1)
+                      call dhc (pdi, padi, pbdi, cdi, ndi, jf, jl, if, il, aa, 1, kkkk == kmin)
                       if (l_ewald) aa = aa - qq*ev*a0/sqrt((cdi(1,1) - cdi(1,2))**2 + &
                         (cdi(2,1) - cdi(2,2))**2 + (cdi(3,1) - cdi(3,2))**2)
                     end if
                     cdi(k,2) = cdi(k,2) + chnge
-                    call dhc (pdi, padi, pbdi, cdi, ndi, jf, jl, if, il, ee, 2)
+                    call dhc (pdi, padi, pbdi, cdi, ndi, jf, jl, if, il, ee, 2, kkkk == kmin)
                     if (l_ewald) ee = ee - qq*ev*a0/sqrt((cdi(1,1) - cdi(1,2))**2 + &
                       (cdi(2,1) - cdi(2,2))**2 + (cdi(3,1) - cdi(3,2))**2)
                     cdi(k,2) = cdi(k,2) - chnge2

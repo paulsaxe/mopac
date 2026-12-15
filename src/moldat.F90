@@ -949,7 +949,7 @@ subroutine setcup
    !
    !***********************************************************************
     use molkst_C, only: cutofp, id, keywrd, l1u, l2u, l3u, l123, l11, l21, l31, line, &
-      clower, numat, l_ewald, l_feather, mozyme
+      clower, numat, l_ewald, l_feather
     use ewald_C, only: ew_tol
     use common_arrays_C, only : tvec, coord
     use chanel_C, only: iw
@@ -965,8 +965,9 @@ subroutine setcup
     l3u = 0
     l123 = 1
 !
-!  EWALD: Ewald summation of the long-range electrostatics (3-D solids, MOZYME,
-!  methods whose integrals become exact point charges at long range)
+!  EWALD: Ewald summation of the long-range electrostatics (3-D solids, MOZYME or
+!  conventional; methods whose integrals become exact point charges at long range,
+!  l_feather)
 !
     l_ewald = (Index (keywrd, " EWALD") /= 0)
     if (l_ewald) then
@@ -974,12 +975,9 @@ subroutine setcup
         call mopend("EWALD is only available for three-dimensional solids (three translation vectors)")
         return
       end if
-      if (.not. mozyme) then
-        call mopend("EWALD is currently only available with MOZYME")
-        return
-      end if
       if (.not. l_feather) then
-        call mopend("EWALD is only available with PM6, PM6-ORG, and PM7")
+        call mopend("EWALD is only available for methods whose integrals become point charges " &
+          //"at long range (feathered integrals)")
         return
       end if
       if (Index (keywrd, " RAPID") /= 0) then

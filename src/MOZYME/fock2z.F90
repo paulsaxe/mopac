@@ -562,7 +562,7 @@ subroutine fz2 (f, ptot, iorbs, nat, ifact, q, qe, wj, wk, ptot2, mode, kopt, &
 
                     aee = 0.5d0 / am(ni) + 0.5d0 / am(nj)
                     w1 = ev / Sqrt (r2/(a0**2)+aee**2)
-                    if (l_feather) then
+                    if (l_feather .or. l_ewald) then
                       call to_point(sqrt(r2), point, const)
                       w1 = w1*const + (1.d0 - const)*point
                     end if
@@ -608,7 +608,7 @@ subroutine fz2 (f, ptot, iorbs, nat, ifact, q, qe, wj, wk, ptot2, mode, kopt, &
                       rp = Sqrt ((r/a0+da)**2+ade**2)
                       rm = Sqrt ((r/a0-da)**2+ade**2)
                       ri2 = ev * (0.5d0/rp-0.5d0/rm)
-                      if (l_feather) then
+                      if (l_feather .or. l_ewald) then
                         call to_point(r, point, const)
                         ri2 = ri2*const
                       end if
@@ -625,7 +625,7 @@ subroutine fz2 (f, ptot, iorbs, nat, ifact, q, qe, wj, wk, ptot2, mode, kopt, &
                       rp = Sqrt ((r/a0+da)**2+ade**2)
                       rm = Sqrt ((r/a0-da)**2+ade**2)
                       ri5 = -ev * (0.5d0/rp-0.5d0/rm)
-                      if (l_feather) then
+                      if (l_feather .or. l_ewald) then
                         call to_point(r, point, const)
                         ri5 = ri5*const
                       end if
@@ -1362,7 +1362,7 @@ subroutine fz2n (f, ptot, iorbs, nat, ifact, q, qe, wj, wk, ptot2, mode, &
                     ni = nat(ii)
                     nj = nat(jj)
                     aee = 0.5d0 / am(ni) + 0.5d0 / am(nj)
-                    if (l_feather) then
+                    if (l_feather .or. l_ewald) then
                       rij = sqrt(r2)
                       call to_point(rij, point, const)
                       w1 = ev / Sqrt (r2/(a0**2)+aee**2)
@@ -1412,7 +1412,7 @@ subroutine fz2n (f, ptot, iorbs, nat, ifact, q, qe, wj, wk, ptot2, mode, &
                       rp = Sqrt ((r/a0+da)**2+ade**2)
                       rm = Sqrt ((r/a0-da)**2+ade**2)
                       ri2 = ev * (0.5d0/rp-0.5d0/rm)
-                      if (l_feather) then
+                      if (l_feather .or. l_ewald) then
                         call to_point(r, point, const)
                         ri2 = ri2*const
                       end if
@@ -1429,7 +1429,7 @@ subroutine fz2n (f, ptot, iorbs, nat, ifact, q, qe, wj, wk, ptot2, mode, &
                       rp = Sqrt ((r/a0+da)**2+ade**2)
                       rm = Sqrt ((r/a0-da)**2+ade**2)
                       ri5 = -ev * (0.5d0/rp-0.5d0/rm)
-                      if (l_feather) then
+                      if (l_feather .or. l_ewald) then
                         call to_point(r, point, const)
                         ri5 = ri5*const
                       end if

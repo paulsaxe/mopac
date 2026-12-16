@@ -949,7 +949,8 @@ subroutine setcup
    !
    !***********************************************************************
     use molkst_C, only: cutofp, id, keywrd, l1u, l2u, l3u, l123, l11, l21, l31, line, &
-      clower, numat, l_ewald, l_feather, cell_spacing, numcal, small_cell
+      clower, numat, l_ewald, cell_spacing, numcal, small_cell, method_pm7, method_pm6, &
+      method_pm6_org
     use ewald_C, only: ew_tol
     use common_arrays_C, only : tvec, coord
     use chanel_C, only: iw
@@ -973,8 +974,7 @@ subroutine setcup
     l123 = 1
 !
 !  EWALD: Ewald summation of the long-range electrostatics (3-D solids, MOZYME or
-!  conventional; methods whose integrals become exact point charges at long range,
-!  l_feather)
+!  conventional)
 !
     l_ewald = (Index (keywrd, " EWALD") /= 0)
     if (l_ewald) then
@@ -982,9 +982,15 @@ subroutine setcup
         call mopend("EWALD is only available for three-dimensional solids (three translation vectors)")
         return
       end if
-      if (.not. l_feather) then
-        call mopend("EWALD is only available for methods whose integrals become point charges " &
-          //"at long range (feathered integrals)")
+!
+!  Methods checked (energies and finite-difference gradients, atoms and Tv): PM7 and its
+!  variants, PM6-ORG, and PM6 and its variants (PM6-D3H4, ...).  EWALD switches on the
+!  NDDO-to-point-charge smoothing (l_feather .or. l_ewald) for all of them.  AM1, RM1,
+!  PM3 and MNDO are not allowed: on LiF the EWALD heat moves far more than the
+!  long-range electrostatics can explain.
+!
+      if (.not. (method_pm7 .or. method_pm6 .or. method_pm6_org)) then
+        call mopend("EWALD is only available with PM6 (and its variants such as PM6-D3H4), PM6-ORG, and PM7")
         return
       end if
       if (Index (keywrd, " RAPID") /= 0) then

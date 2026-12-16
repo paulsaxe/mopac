@@ -629,7 +629,7 @@
     implicit none
     logical, intent (in) :: l_grad
     double precision, intent (inout) :: dxyz(3, numat*l123)
-    double precision :: grad_hh(3, numat*l123)
+    double precision, allocatable :: grad_hh(:,:)   ! on the heap: 3*numat*l123 can exceed a 1 MB stack (Windows)
     double precision :: e_corr, r, d_rad, g(3), energy_corr_hh_rep
     integer :: i, j, iii, jjj, i_cell, j_cell, kkkk
     double precision, external :: distance, poly
@@ -644,6 +644,7 @@
 !
     double precision, parameter :: hh_cut = 6.d0
     e_hh = 0.d0
+    allocate (grad_hh(3, numat*l123))
     grad_hh = 0.d0
     allocate (cand(numat))
     call grid_init (hh_cut*(1.d0 + 1.d-9) + 1.d-6, l1u, l2u, l3u)

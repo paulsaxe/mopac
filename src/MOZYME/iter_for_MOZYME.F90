@@ -582,6 +582,7 @@ subroutine iter_for_MOZYME (ee)
       end if
       energy_diff = escf - eold
       de_print = energy_diff
+      call moz_scf_dump(niter, escf, energy_diff, shift, use_three_point_extrap, ovmax, nij, idiagg, p)  ! DIAGNOSTIC
       eold = escf
       if (Abs(ovmax) < 5.d0*selcon) then
         c_proc = 1.d0
@@ -716,3 +717,40 @@ subroutine iter_for_MOZYME (ee)
     nmol = numcal
     return
     end subroutine iter_for_MOZYME
+
+subroutine moz_scf_dump(niter, escf, de, shift, extrap, ovmax, nij, idiagg, p)
+!  DIAGNOSTIC (prototype branch only): with MOZ_DUMP=1, write one line per SCF iteration
+!  to moz_scf_trace.txt and the atomic electron populations to moz_pop.bin
+!  (stream: niter, then numat doubles).
+  use molkst_C, only : numat, mpack
+  use MOZYME_C, only : ijc, sumt, sumb, tiny
+  implicit none
+  integer, intent(in) :: niter, nij, idiagg
+  double precision, intent(in) :: escf, de, shift, ovmax, p(*)
+  logical, intent(in) :: extrap
+  logical, save :: first = .true., on = .false.
+  integer, save :: ut = 0, ub = 0
+  character(len=8) :: v
+  integer :: l, st
+  double precision, allocatable :: q(:)
+  if (first) then
+    first = .false.
+    call get_environment_variable("MOZ_DUMP", v, l, st)
+    on = (st == 0 .and. l > 0 .and. v(1:1) == "1")
+    if (on) then
+      open (newunit=ut, file="moz_scf_trace.txt", status="replace")
+      write (ut, "(a)") "# niter escf de shift extrap ovmax nij idiagg ijc mpack sumt sumb tiny"
+      open (newunit=ub, file="moz_pop.bin", access="stream", form="unformatted", status="replace")
+    end if
+  end if
+  if (.not. on) return
+  write (ut, "(i5,f18.5,f14.5,f6.1,l3,es11.3,i8,i7,i10,i12,3es11.3)") niter, escf, de, shift, extrap, &
+    ovmax, nij, idiagg, ijc, mpack, sumt, sumb, tiny
+  flush (ut)
+  allocate (q(numat))
+  call chrge_for_MOZYME (p, q)
+  write (ub) niter, q
+  flush (ub)
+  deallocate (q)
+end subroutine moz_scf_dump
+

@@ -35,7 +35,7 @@ subroutine ewald_hcore_MOZYME()
   use ewald_MOZYME_C, only : ew_vz, ew_icalcn
   use ewald_C, only : ewald_setup, ewald_potential, ew_tol, ew_alpha, ew_rcut, ew_kcut, &
     ew_nk, ew_npair, ew_rsr2
-  use molkst_C, only : numat, enuclr, numcal, keywrd
+  use molkst_C, only : numat, enuclr, numcal, numcal_silent, keywrd
   use common_arrays_C, only : coord, tvec, nat, h
   use parameters_C, only : tore
   use MOZYME_C, only : iorbs
@@ -46,9 +46,9 @@ subroutine ewald_hcore_MOZYME()
   double precision, allocatable :: z(:)
   integer, external :: ijbo
   call ewald_setup(numat, coord, tvec, ew_tol, 0.d0, 0.d0)
-  if (ew_icalcn /= numcal) then
-    ew_icalcn = numcal
-    if (index(keywrd, " SILENT") == 0) then
+  if (ew_icalcn /= numcal - numcal_silent) then
+    ew_icalcn = numcal - numcal_silent
+    if (index(keywrd, " SILENT") == 0 .and. index(keywrd, " LARGE") + index(keywrd, " HCORE") /= 0) then
       write (iw, "(A,F12.6,A)") " Ewald sum: short-range (NDDO minus point-charge) cutoff:", &
         sqrt(ew_rsr2), " Angstroms"
       write (iw, "(A,ES10.2,A,F9.5,A,F8.3,A,F8.3,A)") "            tolerance:", ew_tol, ", alpha:", ew_alpha, &

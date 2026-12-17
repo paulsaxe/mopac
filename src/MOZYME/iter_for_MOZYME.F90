@@ -578,11 +578,16 @@ subroutine iter_for_MOZYME (ee)
       else
         c_proc = 5.d0*selcon/abs(ovmax)
       end if
-      escf = max(-999999.d0, min(999999.d0, escf))
-      if (abs(energy_diff) > 9999.D0) energy_diff = 0.D0
       if (prtpls .or. debug .and. niter > itrmax - 20) then
+!
+!  Only the printed values are limited to the width of the format.  escf and energy_diff
+!  themselves must not be: isitsc, the switch that turns off the three-point extrapolation
+!  and damping, the level shift and emin all use them, and a large change set to zero
+!  looked like a converged one.
+!
         write (line, "(' ITER.',i7,' PLS=', e10.3,10x,' ENERGY ',f13.5,' DELTAE',f13.7)")  &
-        niter + add_niter, ovmax,   escf, energy_diff
+        niter + add_niter, ovmax, max(-999999.d0, min(999999.d0, escf)), &
+        merge(0.d0, energy_diff, abs(energy_diff) > 9999.d0)
         write(iw,"(a)")trim(line)
         call to_screen(line)
         if (use_disk) then
@@ -617,7 +622,13 @@ subroutine iter_for_MOZYME (ee)
         exit
       end if
       if (use_three_point_extrap) then
-        if (mod(niter,3) == 2 .and. Abs (energy_diff) < 0.1d0) then
+!
+!  The extrapolation (and its damping) is turned off once the energy changes by less than
+!  0.1 kcal/mol, and also when it changes by more than 9,999 kcal/mol, as it does in the
+!  first iterations of large systems.  Keeping it on there slows the SCF down (Crambin
+!  28 -> 36 iterations, a 25,000-atom box 153 -> 273 over 5 geometries).
+!
+        if (mod(niter,3) == 2 .and. (Abs (energy_diff) < 0.1d0 .or. Abs (energy_diff) > 9999.d0)) then
           use_three_point_extrap = .false.
           lstart = niter
           shift = 0.0d0

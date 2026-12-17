@@ -373,7 +373,20 @@ subroutine moldat(mode)
       else
         i = norbs
       end if
-      mpack = (i*(i+1))/2
+!
+!  The packed size of an norbs x norbs matrix overflows 32 bits above 65,535 orbitals.  MOZYME does not use it
+!  (fillij sets mpack for its own arrays); without MOZYME such a system could not run anyway.
+!
+      if ((int(i,8)*(i+1))/2 > huge(mpack)) then
+        if (.not. mozyme) then
+          call mopend(" Data set '"//trim(jobnam)//"' exists, but is too large to run.")
+          write(iw,'(10x,a)')"(Try using MOZYME on this system)"
+          return
+        end if
+        mpack = huge(mpack)
+      else
+        mpack = (i*(i+1))/2
+      end if
 !
 !   NOW TO CALCULATE THE NUMBER OF LEVELS OCCUPIED
 !

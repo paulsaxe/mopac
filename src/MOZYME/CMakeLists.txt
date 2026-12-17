@@ -15,7 +15,7 @@
 #===============================================
 # Create a list of source files (src_list) with the .F90 extension
 set(src_list
-    mbonds fillij check hbonds buildf add_more_interactions
+    diis_for_MOZYME mbonds fillij check hbonds buildf add_more_interactions
     isitsc setupk chrge_for_MOZYME reorth set_up_MOZYME_arrays
     eimp vecprt_for_MOZYME outer2 compct cnvgz diagg
     kab_for_MOZYME bonds_for_MOZYME prtlmo density_for_MOZYME

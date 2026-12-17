@@ -15,7 +15,7 @@
 
 subroutine iter_for_MOZYME (ee)
     use molkst_C, only: norbs, step_num, numcal, numcal0, numcal_silent, nscf, escf, &
-       & numat,  enuclr, atheat, emin, keywrd, moperr, line, use_disk
+       & numat,  enuclr, atheat, emin, keywrd, moperr, line, use_disk, mpack
 !
     use chanel_C, only: iw, iend, end_fn
 !
@@ -32,6 +32,8 @@ subroutine iter_for_MOZYME (ee)
     use cosmo_C, only: useps, lpka, solv_energy
     use linear_cosmo, only : c_proc
     use grow_width_C, only : grow_f
+    use diis_for_MOZYME_C, only : diis_mozyme_configure, diis_mozyme_reset, &
+      diis_mozyme_save_input, diis_mozyme_step, diis_on, diis_start, keep_extrap
     implicit none
 !
     double precision, intent (out) :: ee
@@ -212,6 +214,8 @@ subroutine iter_for_MOZYME (ee)
     niter = 0
     shift = 0.0d0
     use_three_point_extrap = .true.
+    call diis_mozyme_configure()   !  PROTOTYPE: MOZ_DIIS=m
+    call diis_mozyme_reset()
     if (times) then
       call timer (" At start of ITER")
     end if
@@ -558,6 +562,7 @@ subroutine iter_for_MOZYME (ee)
         write (iw, "(' DENSITY MATRIX ON ITERATION',I4)") niter
         call vecprt_for_MOZYME (p, norbs)
       end if
+      if (diis_on .and. niter >= diis_start) call diis_mozyme_save_input(f, mpack)
       if (nmol == numcal .and. numat > numred+1) then
         call buildf (f, partf, 1)  !
       else
@@ -644,6 +649,10 @@ subroutine iter_for_MOZYME (ee)
           shift = shift + 2.0d0
           lstart = niter
         end if
+      end if
+      if (diis_on .and. niter >= diis_start) then
+        if (.not. keep_extrap) use_three_point_extrap = .false.
+        call diis_mozyme_step(f, mpack, iw)
       end if
     end do
 !************************************************************

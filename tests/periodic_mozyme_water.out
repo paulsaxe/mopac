@@ -259,10 +259,10 @@ PM6-ORG MOZYME 1SCF GRADIENTS GEO-OK CUTOFF=4
           NO CHARGES FOUND.
 
           COMPUTED CHARGE ON SYSTEM: +0
- Overlap Cutoff Distance:                                   7.000000 CUTOFS
- Cutoff for quadrupolar and higher 2-electron integrals:    3.900000 CUTOF2
- Cutoff for dipolar integrals:                              4.000000 CUTOF1
- Madelung cutoff:                                          30.000000 CUTOFP
+
+          Cutoffs: NDDO integrals within  3.90 A (CUTOF2), dipoles to  4.00 A (CUTOF1), overlaps within  7.00 A (CUTOFS)
+                   long-range electrostatics truncated at 30.00 A (CUTOFP)
+
 
                    THE SYSTEM IS A SOLID
 

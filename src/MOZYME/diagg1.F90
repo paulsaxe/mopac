@@ -60,6 +60,7 @@ subroutine diagg1 (fao, nocc, nvir, eigv, ws, latoms, ifmo, fmo, fmo_dim, nij, i
     logical :: lij
     logical, save :: times
     double precision :: cutlim, flim
+    double precision, external :: moz_flim_max
     double precision, save :: fref, oldlim, safety
     double precision :: cutoff, sum, sum1
     integer, external :: ijbo
@@ -132,7 +133,7 @@ subroutine diagg1 (fao, nocc, nvir, eigv, ws, latoms, ifmo, fmo, fmo_dim, nij, i
     !
     cutlim = 1.d-8
     cutoff = Max (cutlim, tiny*10.d0*cutlim)
-    flim = Min (3.d0, fref*0.5d0)
+    flim = Min (moz_flim_max(), fref*0.5d0)   ! PROTOTYPE: cap from MOZ_FLIM_MAX (default 3)
     fref = 0.d0
     if (idiagg <= 5) then
       cutoff = cutlim
@@ -515,6 +516,7 @@ subroutine diagg1 (fao, nocc, nvir, eigv, ws, latoms, ifmo, fmo, fmo_dim, nij, i
     end if
 
     ovmax = tiny
+    call moz_diagg1_dump(idiagg, modef, flim, oldlim, cutoff, safety, ijc, ifmo, fmo)   ! DIAGNOSTIC
 
 contains
 
@@ -976,3 +978,62 @@ contains
     end do
   end subroutine sift
 end subroutine diagg1
+
+double precision function moz_flim_max()
+  implicit none
+  logical, save :: first = .true.
+  double precision, save :: v = 3.d0
+  character(len=16) :: t
+  integer :: l, st
+  if (first) then
+    first = .false.
+    call get_environment_variable("MOZ_FLIM_MAX", t, l, st)
+    if (st == 0 .and. l > 0) read (t(:l), *) v
+  end if
+  moz_flim_max = v
+end function moz_flim_max
+
+subroutine moz_diagg1_dump(idiagg, modef, flim, oldlim, cutoff, safety, ijc, ifmo, fmo)
+!  DIAGNOSTIC (prototype branch): with MOZ_DUMP=1, one line per DIAGG1 call in moz_diagg1.txt,
+!  with the screening thresholds, the list size and the atoms of the largest |F(vir, occ)|.
+  use MOZYME_C, only : icocc, icvir, nncf, nnce, ncf, nce
+  implicit none
+  integer, intent(in) :: idiagg, ijc, ifmo(2,*)
+  logical, intent(in) :: modef
+  double precision, intent(in) :: flim, oldlim, cutoff, safety, fmo(*)
+  logical, save :: first = .true., on = .false.
+  integer, save :: u = 0
+  character(len=8) :: v
+  integer :: l, st, m, mx, i, j, a1, a2, b1, b2
+  if (first) then
+    first = .false.
+    call get_environment_variable("MOZ_DUMP", v, l, st)
+    on = (st == 0 .and. l > 0 .and. v(1:1) == "1")
+    if (on) then
+      open (newunit=u, file="moz_diagg1.txt", status="replace")
+      write (u, "(a)") "# idiagg modef flim oldlim cutoff safety ijc max|F| vir_atoms occ_atoms"
+    end if
+  end if
+  if (.not. on) return
+  mx = 0
+  do m = 1, ijc
+    if (mx == 0) then
+      mx = m
+    else if (abs(fmo(m)) > abs(fmo(mx))) then
+      mx = m
+    end if
+  end do
+  a1 = 0; a2 = 0; b1 = 0; b2 = 0
+  if (mx > 0) then
+    i = ifmo(1, mx); j = ifmo(2, mx)
+    a1 = icvir(nnce(i)+1); a2 = a1; if (nce(i) > 1) a2 = icvir(nnce(i)+2)
+    b1 = icocc(nncf(j)+1); b2 = b1; if (ncf(j) > 1) b2 = icocc(nncf(j)+2)
+  end if
+  if (mx > 0) then
+    write (u, "(i5,l3,4es11.3,i10,es11.3,4i7)") idiagg, modef, flim, oldlim, cutoff, safety, ijc, abs(fmo(mx)), a1, a2, b1, b2
+  else
+    write (u, "(i5,l3,4es11.3,i10)") idiagg, modef, flim, oldlim, cutoff, safety, ijc
+  end if
+  flush (u)
+end subroutine moz_diagg1_dump
+

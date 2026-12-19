@@ -374,13 +374,14 @@ subroutine moldat(mode)
         i = norbs
       end if
 !
-!  The packed size of an norbs x norbs matrix overflows 32 bits above 65,535 orbitals.  MOZYME does not use it
-!  (fillij sets mpack for its own arrays); without MOZYME such a system could not run anyway.
+!  Conventional SCF indexes packed (lower-triangle) matrices with default integers, so
+!  norbs*(norbs+1) must not exceed huge(1): norbs <= 46,340.  Above that mpack overflows.
+!  MOZYME does not use these packed matrices (fillij sets mpack for its own arrays).
 !
-      if ((int(i,8)*(i+1))/2 > huge(mpack)) then
-        if (.not. mozyme) then
-          call mopend(" Data set '"//trim(jobnam)//"' exists, but is too large to run.")
-          write(iw,'(10x,a)')"(Try using MOZYME on this system)"
+      if (i > 46340) then
+        if (index(keywrd," MOZ") + index(keywrd," LOCATE-TS") + index(keywrd," RAPID") == 0) then
+          write(line,'(a,i0,a)')"The system has ", i, " orbitals, too many for a conventional SCF (the limit is 46,340). Use MOZYME."
+          call mopend(trim(line))
           return
         end if
         mpack = huge(mpack)

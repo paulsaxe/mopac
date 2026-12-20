@@ -380,7 +380,8 @@ subroutine moldat(mode)
 !
       if (i > 46340) then
         if (index(keywrd," MOZ") + index(keywrd," LOCATE-TS") + index(keywrd," RAPID") == 0) then
-          write(line,'(a,i0,a)')"The system has ", i, " orbitals, too many for a conventional SCF (the limit is 46,340). Use MOZYME."
+          write(line,'(a,i0,a)')"The system has ", i, &
+            " orbitals, too many for a conventional SCF (the limit is 46,340). Use MOZYME."
           call mopend(trim(line))
           return
         end if

@@ -142,6 +142,7 @@
 !   I n t e r f a c e   B l o c k s
 !-----------------------------------------------
 !$    use omp_lib
+      use molkst_C, only: n_omp_blocks
       implicit none
 !-----------------------------------------------
 !   G l o b a l   P a r a m e t e r s
@@ -173,7 +174,7 @@
       ! OpenMP work arrays
       logical, allocatable :: act(:)
       type(gacc_t), allocatable :: gb(:)
-      integer :: nt, ith, it
+      integer :: nt, ith, it, ib, nb
       integer, allocatable :: wnb(:)   ! a row of nijbo, see nijbo_row_in
       integer, external :: ijbo
       save debug, force, large, chnge, chnge2, icalcn, ione, const
@@ -230,13 +231,13 @@
       end if
       q(:numat) = tore(nat(:numat)) - q(:numat)
 !
-!  OpenMP: the atom pairs (ii, jj <= ii) are shared out by ii.  The first
-!  thread adds its terms into dxyz itself; each other thread adds its terms into
-!  its own accumulator gb(thread) (dcart_acc_C), which holds only the entries
-!  the thread touches.  These are added to dxyz in thread order at the end, so
-!  that the result does not depend on timing, and every component is summed as
-!  with one dense copy of the gradient per thread.  Atoms skipped by MOZYME
-!  (jopt) are found first.
+!  OpenMP: the atom pairs (ii, jj <= ii) are shared out by ii, in n_omp_blocks
+!  fixed blocks (atom ii to block mod(ii-1, nb)+1).  Each block is done by one
+!  thread, in atom order.  Block 1 adds its terms into dxyz itself; each other
+!  block adds its terms into its own accumulator gb(block) (dcart_acc_C), which
+!  holds only the entries the block touches.  These are added to dxyz in block
+!  order at the end, so that the result is the same, bit for bit, for any number
+!  of threads.  Atoms skipped by MOZYME (jopt) are found first.
 !
       allocate (act(numat))
       i2 = 1
@@ -251,23 +252,22 @@
         end if
       end do
       if (id /= 0) der = derp (cutofp)   ! sets derp's saved constants before the threads start
-      nt = 1
-!$    nt = omp_get_max_threads()
-      allocate (gb(nt))
+      nb = Min(n_omp_blocks, Max(numat, 1))
+      allocate (gb(nb))
 !$omp parallel default(shared) &
 !$omp   private(i, j, ii, iii, im1, if, il, jj, jjj, jf, jl, kkkk) &
 !$omp   private(ik, jk, kl, l, ij, k, j2, pdi, padi, pbdi, cdi, ndi) &
 !$omp   private(aa, ee, deriv, half, rij, der, dstat, point, ith, it, qq, kmin, rmin, wnb)
-      ith = 1
-!$    ith = omp_get_thread_num() + 1
       if (mozyme) then
         allocate (wnb(numat))
         wnb = -1
       end if
-      if (ith > 1) call gacc_init(gb(ith), numtot)
       aa = 0.d0
-!$omp do schedule(static, 1)
-      do ii = 1, numat
+!$omp do schedule(dynamic, 1)
+      do ib = 1, nb
+      ith = ib     ! gadd: block 1 adds into dxyz itself, block ib > 1 into gb(ib)
+      if (ib > 1) call gacc_init(gb(ib), numtot)
+      do ii = ib, numat, nb
         if (.not. act(ii)) cycle
         iii = l123*(ii - 1)
         im1 = ii - ione
@@ -488,17 +488,35 @@
         end do
         if (mozyme) call nijbo_row_out (ii, wnb)
       end do
+      end do
 !$omp end do
-!$omp barrier
 !
-!  dxyz now holds the first thread's sum.  The dense copies were added in
-!  thread order with zero for the entries a thread did not touch; adding zero
-!  changes nothing except that -0 becomes +0, which "+ 0.d0" does here once.
+!  dxyz now holds block 1's sum.  The dense copies were added in block order
+!  with zero for the entries a block did not touch; adding zero changes nothing
+!  except that -0 becomes +0, which "+ 0.d0" does here once.
 !
-      if (nt > 1) then
+      if (nb > 1) then
 !$omp do schedule(static)
         do j = 1, numtot
           dxyz(:, j) = dxyz(:, j) + 0.d0
+        end do
+!$omp end do
+        do it = 2, nb
+          if (allocated(gb(it)%dense)) then
+!$omp do schedule(static)
+            do j = 1, numtot
+              dxyz(:, j) = dxyz(:, j) + gb(it)%dense(:, j)
+            end do
+!$omp end do
+          else
+!$omp do schedule(static)
+            do j = 1, gb(it)%cap
+              if (gb(it)%key(j) /= 0) dxyz(:, gb(it)%key(j)) = dxyz(:, gb(it)%key(j)) + gb(it)%val(:, j)
+            end do
+!$omp end do
+          end if
+        end do
+      end if
         end do
 !$omp end do
         do it = 2, nt

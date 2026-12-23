@@ -29,6 +29,7 @@ subroutine density_for_MOZYME (p, mode, nclose_loc, partp)
       nncf, iorbs, cocc, icocc, nf_ptr, nf_j, nf_ij
     use chanel_C, only: iw
 !$  use omp_lib
+    use molkst_C, only: omp_paths
     implicit none
     integer, intent (in) :: mode, nclose_loc
     double precision, dimension (mpack), intent (in) :: partp
@@ -76,7 +77,7 @@ subroutine density_for_MOZYME (p, mode, nclose_loc, partp)
 
     nt = 1
 !$  nt = omp_get_max_threads()
-    if (nt == 1) then
+    if (.not. omp_paths) then
     if (lijbo) then
       allocate (off_t(numat))
       off_t = -1

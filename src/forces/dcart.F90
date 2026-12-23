@@ -15,12 +15,12 @@
 
       module dcart_acc_C
 !
-!  Per-thread accumulation of dcart's gradient terms.  A thread's terms go into
+!  Per-block accumulation of dcart's gradient terms.  A block's terms go into
 !  a hash table of the entries (atom, image) it has touched; each new entry
-!  starts from zero, as the dense per-thread copy did.  Once a thread holds more
+!  starts from zero, as the dense per-block copy did.  Once a block holds more
 !  than a third of the entries the table is turned into a dense array.  With
-!  EWALD a thread touches only the images near the central cell, so this saves
-!  most of the nt dense copies of numat*l123 entries.
+!  EWALD a block touches only the images near the central cell, so this saves
+!  most of the nb dense copies of numat*l123 entries (one per fixed block).
 !
       implicit none
       type gacc_t
@@ -502,24 +502,6 @@
         end do
 !$omp end do
         do it = 2, nb
-          if (allocated(gb(it)%dense)) then
-!$omp do schedule(static)
-            do j = 1, numtot
-              dxyz(:, j) = dxyz(:, j) + gb(it)%dense(:, j)
-            end do
-!$omp end do
-          else
-!$omp do schedule(static)
-            do j = 1, gb(it)%cap
-              if (gb(it)%key(j) /= 0) dxyz(:, gb(it)%key(j)) = dxyz(:, gb(it)%key(j)) + gb(it)%val(:, j)
-            end do
-!$omp end do
-          end if
-        end do
-      end if
-        end do
-!$omp end do
-        do it = 2, nt
           if (allocated(gb(it)%dense)) then
 !$omp do schedule(static)
             do j = 1, numtot
